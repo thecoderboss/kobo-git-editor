@@ -225,7 +225,7 @@
     function githubApi(method, endpoint, bodyObj, callback) {
       setStatus("Loading...");
       var xhr = new XMLHttpRequest();
-      xhr.open(method, "https://github.com" + endpoint, true);
+      xhr.open(method, "https://api.github.com" + endpoint, true);
       xhr.setRequestHeader("Authorization", "token " + state.token);
       xhr.setRequestHeader("Accept", "application/vnd.github.v3+json");
       if (bodyObj) {
@@ -252,7 +252,7 @@
 
     function startLogin() {
       var redirectUri = window.location.origin + "/api/callback";
-      var authUrl = "https://github.com" +
+      var authUrl = "https://github.com/login/oauth/authorize" +
         "?client_id=" + encodeURIComponent(GITHUB_CLIENT_ID) +
         "&redirect_uri=" + encodeURIComponent(redirectUri) +
         "&scope=repo";
