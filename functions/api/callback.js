@@ -14,7 +14,7 @@ export async function onRequestGet(context) {
   }
 
   // Exchange the temporary code for a GitHub access token
-  var tokenResponse = await fetch("https://github.com", {
+  var tokenResponse = await fetch("https://github.com/login/oauth/access_token", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
