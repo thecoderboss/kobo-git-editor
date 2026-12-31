@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="color-scheme" content="light only">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Kobo Git Editor</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      -webkit-font-smoothing: none;
+      text-rendering: optimizeSpeed;
+      text-shadow: none !important;
+      box-shadow: none !important;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: #ffffff !important;
+      color: #000000 !important;
+      font-family: sans-serif;
+      font-size: 18px;
+      line-height: 1.5;
+      word-wrap: break-word;
+    }
+    body {
+      padding: 14px;
+    }
+    h1 {
+      margin: 0 0 12px 0;
+      font-size: 20px;
+      font-weight: bold;
+      line-height: 1.3;
+      border-bottom: 2px solid #000000;
+      padding-bottom: 6px;
+      word-break: break-all;
+    }
+    p {
+      margin: 0 0 14px 0;
+    }
+    .btn {
+      display: inline-block;
+      padding: 12px 16px;
+      margin: 0 6px 10px 0;
+      background-color: #ffffff !important;
+      color: #000000 !important;
+      border: 2px solid #000000;
+      border-radius: 0;
+      font-family: sans-serif;
+      font-size: 16px;
+      font-weight: bold;
+      text-decoration: none;
+      cursor: pointer;
+    }
+    .btn:active {
+      background-color: #000000 !important;
+      color: #ffffff !important;
+    }
+    .btn-primary {
+      background-color: #000000 !important;
+      color: #ffffff !important;
+    }
+    .btn-primary:active {
+      background-color: #ffffff !important;
+      color: #000000 !important;
+    }
+    .list-item {
+      display: block;
+      width: 100%;
+      text-align: left;
+      padding: 14px 12px;
+      margin-bottom: 8px;
+      background-color: #ffffff !important;
+      color: #000000 !important;
+      border: 2px solid #000000;
+      border-radius: 0;
+      font-family: sans-serif;
+      font-size: 17px;
+      line-height: 1.4;
+      cursor: pointer;
+      word-break: break-word;
+    }
+    .list-item:active {
+      background-color: #000000 !important;
+      color: #ffffff !important;
+    }
+    input[type="text"] {
+      display: block;
+      width: 100%;
+      padding: 12px;
+      margin-bottom: 10px;
+      border: 2px solid #000000;
+      border-radius: 0;
+      font-size: 16px;
+      font-family: sans-serif;
+      background-color: #ffffff !important;
+      color: #000000 !important;
+      -webkit-appearance: none;
+    }
+    textarea {
+      display: block;
+      width: 100%;
+      height: 320px;
+      padding: 12px;
+      border: 2px solid #000000;
+      border-radius: 0;
+      font-family: monospace;
+      font-size: 16px;
+      line-height: 1.5;
+      background-color: #ffffff !important;
+      color: #000000 !important;
+      -webkit-appearance: none;
+      -webkit-overflow-scrolling: touch;
+      resize: vertical;
+    }
+    #status {
+      padding: 10px;
+      margin-bottom: 12px;
+      border: 2px solid #000000;
+      background-color: #ffffff !important;
+      color: #000000 !important;
+      font-family: sans-serif;
+      font-size: 15px;
+      font-weight: bold;
+      display: none;
+    }
+    .box-panel {
+      border: 2px solid #000000;
+      padding: 12px;
+      margin-bottom: 12px;
+      background-color: #ffffff !important;
+    }
+    .hidden {
+      display: none !important;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="status"></div>
+
+  <!-- VIEW 1: LOGIN -->
+  <div id="view-login">
+    <h1>Kobo Git Editor</h1>
+    <p>Edit your GitHub files directly on your Kobo.</p>
+    <button class="btn btn-primary" onclick="startLogin()">Login with GitHub</button>
+  </div>
+
+  <!-- VIEW 2: REPOSITORY LIST -->
+  <div id="view-repos" class="hidden">
+    <h1>Your Repositories</h1>
+    <div>
+      <button class="btn" onclick="loadRepos()">Refresh</button>
+      <button class="btn" onclick="logout()">Logout</button>
+    </div>
+    <div id="repo-list"></div>
+  </div>
+
+  <!-- VIEW 3: FILE BROWSER -->
+  <div id="view-files" class="hidden">
+    <h1 id="files-title">Files</h1>
+    <div>
+      <button class="btn" onclick="goBack()">&larr; Back</button>
+      <button class="btn" onclick="showNewFile()">+ New File</button>
+    </div>
+    <div id="new-file-box" class="box-panel hidden">
+      <input type="text" id="new-file-name" placeholder="filename.md" autocorrect="off" autocapitalize="off">
+      <button class="btn btn-primary" onclick="createNewFile()">Create</button>
+      <button class="btn" onclick="hideNewFile()">Cancel</button>
+    </div>
+    <div id="file-list"></div>
+  </div>
+
+  <!-- VIEW 4: EDITOR -->
+  <div id="view-editor" class="hidden">
+    <h1 id="editor-title">Editing</h1>
+    <div>
+      <button class="btn" onclick="closeEditor()">&larr; Cancel</button>
+      <button class="btn btn-primary" onclick="saveFile()">Save &amp; Commit</button>
+    </div>
+    <input type="text" id="commit-msg" placeholder="Commit message (optional)">
+    <textarea id="editor-area" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
+  </div>
+  <script>
+    // ==========================================
+    // REPLACE THIS WITH YOUR GITHUB CLIENT ID
+    // ==========================================
+    var GITHUB_CLIENT_ID = "YOUR_GITHUB_CLIENT_ID";
+
+    var state = {
+      token: "",
+      currentRepo: "",
+      currentPath: "",
+      currentFileSha: ""
+    };
+
+    function setStatus(msg) {
+      var el = document.getElementById("status");
+      if (!msg) {
+        el.style.display = "none";
+        el.innerText = "";
+      } else {
+        el.style.display = "block";
+        el.innerText = msg;
+      }
+    }
+
+    function showView(viewId) {
+      var views = ["view-login", "view-repos", "view-files", "view-editor"];
+      for (var i = 0; i < views.length; i++) {
+        document.getElementById(views[i]).className = (views[i] === viewId) ? "" : "hidden";
+      }
+      window.scrollTo(0, 0);
+    }
+
+    function utf8ToBase64(str) {
+      return window.btoa(unescape(encodeURIComponent(str)));
+    }
+
+    function base64ToUtf8(str) {
+      return decodeURIComponent(escape(window.atob(str.replace(/\s/g, ""))));
+    }
+
+    function githubApi(method, endpoint, bodyObj, callback) {
+      setStatus("Loading...");
+      var xhr = new XMLHttpRequest();
+      xhr.open(method, "https://github.com" + endpoint, true);
+      xhr.setRequestHeader("Authorization", "token " + state.token);
+      xhr.setRequestHeader("Accept", "application/vnd.github.v3+json");
+      if (bodyObj) {
+        xhr.setRequestHeader("Content-Type", "application/json");
+      }
+      xhr.onreadystatechange = function() {
+        if (xhr.readyState === 4) {
+          setStatus("");
+          var data = null;
+          try {
+            data = JSON.parse(xhr.responseText);
+          } catch (e) {}
+          if (xhr.status >= 200 && xhr.status < 300) {
+            callback(null, data);
+          } else {
+            var errMsg = (data && data.message) ? data.message : ("HTTP Error " + xhr.status);
+            setStatus("Error: " + errMsg);
+            callback(errMsg, null);
+          }
+        }
+      };
+      xhr.send(bodyObj ? JSON.stringify(bodyObj) : null);
+    }
+
+    function startLogin() {
+      var redirectUri = window.location.origin + "/api/callback";
+      var authUrl = "https://github.com" +
+        "?client_id=" + encodeURIComponent(GITHUB_CLIENT_ID) +
+        "&redirect_uri=" + encodeURIComponent(redirectUri) +
+        "&scope=repo";
+      window.location.href = authUrl;
+    }
+
+    function logout() {
+      localStorage.removeItem("kobo_gh_token");
+      state.token = "";
+      showView("view-login");
+    }
+
+    function loadRepos() {
+      showView("view-repos");
+      var listEl = document.getElementById("repo-list");
+      listEl.innerHTML = "";
+      githubApi("GET", "/user/repos?sort=updated&per_page=30", null, function(err, repos) {
+        if (err || !repos) return;
+        for (var i = 0; i < repos.length; i++) {
+          (function(repo) {
+            var btn = document.createElement("button");
+            btn.className = "list-item";
+            btn.innerText = repo.full_name + (repo.private ? " [Private]" : "");
+            btn.onclick = function() {
+              openRepo(repo.full_name, "");
+            };
+            listEl.appendChild(btn);
+          })(repos[i]);
+        }
+      });
+    }
+
+    function openRepo(repoFullName, path) {
+      state.currentRepo = repoFullName;
+      state.currentPath = path;
+      showView("view-files");
+      document.getElementById("files-title").innerText = repoFullName + (path ? "/" + path : "");
+      var listEl = document.getElementById("file-list");
+      listEl.innerHTML = "";
+
+      var endpoint = "/repos/" + repoFullName + "/contents" + (path ? "/" + path : "");
+      githubApi("GET", endpoint, null, function(err, items) {
+        if (err || !items) return;
+        items.sort(function(a, b) {
+          if (a.type === b.type) return a.name.localeCompare(b.name);
+          return a.type === "dir" ? -1 : 1;
+        });
+
+        for (var i = 0; i < items.length; i++) {
+          (function(item) {
+            var btn = document.createElement("button");
+            btn.className = "list-item";
+            btn.innerText = (item.type === "dir" ? "[DIR] " : "") + item.name;
+            btn.onclick = function() {
+              if (item.type === "dir") {
+                openRepo(repoFullName, item.path);
+              } else {
+                openFile(item.path);
+              }
+            };
+            listEl.appendChild(btn);
+          })(items[i]);
+        }
+      });
+    }
+
+    function goBack() {
+      if (!state.currentPath) {
+        loadRepos();
+      } else {
+        var parts = state.currentPath.split("/");
+        parts.pop();
+        openRepo(state.currentRepo, parts.join("/"));
+      }
+    }
+
+    function showNewFile() {
+      document.getElementById("new-file-box").className = "box-panel";
+    }
+
+    function hideNewFile() {
+      document.getElementById("new-file-box").className = "box-panel hidden";
+    }
+
+    function createNewFile() {
+      var name = document.getElementById("new-file-name").value.trim();
+      if (!name) return;
+      var fullPath = state.currentPath ? (state.currentPath + "/" + name) : name;
+      hideNewFile();
+      document.getElementById("new-file-name").value = "";
+      state.currentPath = fullPath;
+      state.currentFileSha = "";
+      document.getElementById("editor-title").innerText = name;
+      document.getElementById("editor-area").value = "";
+      document.getElementById("commit-msg").value = "Create " + name;
+      showView("view-editor");
+    }
+
+    function openFile(filePath) {
+      var endpoint = "/repos/" + state.currentRepo + "/contents/" + filePath;
+      githubApi("GET", endpoint, null, function(err, file) {
+        if (err || !file) return;
+        state.currentPath = file.path;
+        state.currentFileSha = file.sha;
+        document.getElementById("editor-title").innerText = file.name;
+        document.getElementById("commit-msg").value = "Update " + file.name;
+        try {
+          document.getElementById("editor-area").value = base64ToUtf8(file.content || "");
+        } catch (e) {
+          setStatus("Cannot decode binary file.");
+          return;
+        }
+        showView("view-editor");
+      });
+    }
+
+    function closeEditor() {
+      var parts = state.currentPath.split("/");
+      parts.pop();
+      openRepo(state.currentRepo, parts.join("/"));
+    }
+
+    function saveFile() {
+      var content = document.getElementById("editor-area").value;
+      var msg = document.getElementById("commit-msg").value.trim() || ("Update " + state.currentPath);
+      var payload = {
+        message: msg,
+        content: utf8ToBase64(content)
+      };
+      if (state.currentFileSha) {
+        payload.sha = state.currentFileSha;
+      }
+
+      var endpoint = "/repos/" + state.currentRepo + "/contents/" + state.currentPath;
+      githubApi("PUT", endpoint, payload, function(err, res) {
+        if (err || !res) return;
+        state.currentFileSha = res.content.sha;
+        setStatus("Saved & committed!");
+      });
+    }
+
+    (function init() {
+      var hash = window.location.hash;
+      if (hash && hash.indexOf("token=") !== -1) {
+        var rawToken = hash.split("token=")[1].split("&")[0];
+        var token = decodeURIComponent(rawToken);
+        localStorage.setItem("kobo_gh_token", token);
+        if (window.history && window.history.replaceState) {
+          window.history.replaceState(null, null, window.location.pathname);
+        } else {
+          window.location.hash = "";
+        }
+      }
+
+      var savedToken = localStorage.getItem("kobo_gh_token");
+      if (savedToken) {
+        state.token = savedToken;
+        loadRepos();
+      } else {
+        showView("view-login");
+      }
+    })();
+  </script>
+</body>
+</html>
