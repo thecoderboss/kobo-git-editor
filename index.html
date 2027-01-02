@@ -181,7 +181,16 @@
     <h1>Your Repositories</h1>
     <div>
       <button class="btn" onclick="loadRepos()">Refresh</button>
+      <button class="btn" onclick="showNewRepo()">+ New Repo</button>
       <button class="btn" onclick="logout()">Logout</button>
+    </div>
+    <div id="new-repo-box" class="box-panel hidden">
+      <input type="text" id="new-repo-name" placeholder="new-repo-name" autocorrect="off" autocapitalize="off">
+      <label style="display:block; margin-bottom:10px; font-family:sans-serif; font-size:16px;">
+        <input type="checkbox" id="new-repo-private"> Private repository
+      </label>
+      <button class="btn btn-primary" onclick="createNewRepo()">Create Repo</button>
+      <button class="btn" onclick="hideNewRepo()">Cancel</button>
     </div>
     <div id="repo-list"></div>
   </div>
@@ -207,6 +216,13 @@
     <div>
       <button class="btn" onclick="closeEditor()">&larr; Cancel</button>
       <button class="btn btn-primary" onclick="saveFile()">Save &amp; Commit</button>
+      <button class="btn" onclick="toggleAiBox()">AI Helper</button>
+    </div>
+    <div id="ai-box" class="box-panel hidden">
+      <input type="text" id="ai-prompt" placeholder="e.g. Continue the story, or fix bugs">
+      <button class="btn btn-primary" onclick="runAi('append')">Append to Page</button>
+      <button class="btn" onclick="runAi('replace')">Replace Page</button>
+      <button class="btn" onclick="toggleAiBox()">Close</button>
     </div>
     <input type="text" id="commit-msg" placeholder="Commit message (optional)">
     <div class="pager-bar">
@@ -214,9 +230,7 @@
       <button class="btn" onclick="prevPage()">&larr; Prev</button>
       <button class="btn" onclick="nextPage()">Next &rarr;</button>
     </div>
-    <div class="editor-wrap">
-      <textarea id="editor-area" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
-    </div>
+    <textarea id="editor-area" rows="12" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
   </div>
   <script>
     var GITHUB_CLIENT_ID = "Ov23li4hnFMgFcwLUBIz";
@@ -366,6 +380,35 @@
       });
     }
 
+    function showNewRepo() {
+      document.getElementById("new-repo-box").className = "box-panel";
+    }
+
+    function hideNewRepo() {
+      document.getElementById("new-repo-box").className = "box-panel hidden";
+    }
+
+    function createNewRepo() {
+      var name = document.getElementById("new-repo-name").value.trim();
+      var isPrivate = document.getElementById("new-repo-private").checked;
+      if (!name) return;
+
+      var payload = {
+        name: name,
+        private: isPrivate,
+        auto_init: true
+      };
+
+      githubApi("POST", "/user/repos", payload, function(err, repo) {
+        if (err || !repo) return;
+        hideNewRepo();
+        document.getElementById("new-repo-name").value = "";
+        setStatus("Created " + repo.full_name);
+        openRepo(repo.full_name, "");
+      });
+    }
+
+
     function openRepo(repoFullName, path) {
       state.currentRepo = repoFullName;
       state.currentPath = path;
@@ -479,6 +522,55 @@
         setStatus("Saved & committed!");
       });
     }
+
+    function toggleAiBox() {
+      var box = document.getElementById("ai-box");
+      box.className = (box.className.indexOf("hidden") !== -1) ? "box-panel" : "box-panel hidden";
+    }
+
+    function runAi(mode) {
+      var instruction = document.getElementById("ai-prompt").value.trim();
+      if (!instruction) {
+        setStatus("Enter an instruction for the AI first.");
+        return;
+      }
+
+      var currentText = document.getElementById("editor-area").value;
+      setStatus("AI is thinking...");
+
+      var xhr = new XMLHttpRequest();
+      xhr.open("POST", "/api/ai", true);
+      xhr.setRequestHeader("Content-Type", "application/json");
+      xhr.onreadystatechange = function() {
+        if (xhr.readyState === 4) {
+          setStatus("");
+          var data = null;
+          try {
+            data = JSON.parse(xhr.responseText);
+          } catch (e) {}
+
+          if (xhr.status >= 200 && xhr.status < 300 && data && data.result) {
+            var area = document.getElementById("editor-area");
+            if (mode === "replace") {
+              area.value = data.result;
+            } else {
+              area.value = currentText ? (currentText + "\n\n" + data.result) : data.result;
+            }
+            syncCurrentChunk();
+            toggleAiBox();
+            setStatus("AI text added! Remember to Save & Commit.");
+          } else {
+            var errMsg = (data && data.error) ? data.error : ("AI Error " + xhr.status);
+            setStatus(errMsg);
+          }
+        }
+      };
+      xhr.send(JSON.stringify({
+        instruction: instruction,
+        text: currentText
+      }));
+    }
+
 
     (function init() {
       var hash = window.location.hash;
