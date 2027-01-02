@@ -108,6 +108,19 @@
       -webkit-overflow-scrolling: touch;
       background-color: #ffffff !important;
     }
+    .pager-bar {
+      margin-bottom: 8px;
+      padding: 6px 0;
+      border-top: 2px solid #000000;
+    }
+    #page-indicator {
+      display: inline-block;
+      font-family: sans-serif;
+      font-size: 15px;
+      font-weight: bold;
+      margin-right: 10px;
+    }
+
     textarea {
       display: block;
       width: 100%;
@@ -196,6 +209,11 @@
       <button class="btn btn-primary" onclick="saveFile()">Save &amp; Commit</button>
     </div>
     <input type="text" id="commit-msg" placeholder="Commit message (optional)">
+    <div class="pager-bar">
+      <span id="page-indicator">Page 1 of 1</span>
+      <button class="btn" onclick="prevPage()">&larr; Prev</button>
+      <button class="btn" onclick="nextPage()">Next &rarr;</button>
+    </div>
     <div class="editor-wrap">
       <textarea id="editor-area" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
     </div>
@@ -207,7 +225,9 @@
       token: "",
       currentRepo: "",
       currentPath: "",
-      currentFileSha: ""
+      currentFileSha: "",
+      chunks: [""],
+      pageIndex: 0
     };
 
     function setStatus(msg) {
@@ -236,6 +256,52 @@
     function base64ToUtf8(str) {
       return decodeURIComponent(escape(window.atob(str.replace(/\s/g, ""))));
     }
+
+    function splitIntoChunks(fullText) {
+      if (!fullText) return [""];
+      var lines = fullText.split("\n");
+      var chunks = [];
+      var current = "";
+      for (var i = 0; i < lines.length; i++) {
+        var line = lines[i];
+        if (current.length > 0 && (current.length + line.length + 1) > 1200) {
+          chunks.push(current);
+          current = line;
+        } else {
+          current = current.length > 0 ? (current + "\n" + line) : line;
+        }
+      }
+      chunks.push(current);
+      return chunks;
+    }
+
+    function syncCurrentChunk() {
+      state.chunks[state.pageIndex] = document.getElementById("editor-area").value;
+    }
+
+    function renderEditorPage() {
+      document.getElementById("editor-area").value = state.chunks[state.pageIndex] || "";
+      document.getElementById("page-indicator").innerText =
+        "Page " + (state.pageIndex + 1) + " of " + state.chunks.length;
+      window.scrollTo(0, 0);
+    }
+
+    function prevPage() {
+      syncCurrentChunk();
+      if (state.pageIndex > 0) {
+        state.pageIndex--;
+        renderEditorPage();
+      }
+    }
+
+    function nextPage() {
+      syncCurrentChunk();
+      if (state.pageIndex < state.chunks.length - 1) {
+        state.pageIndex++;
+        renderEditorPage();
+      }
+    }
+
 
     function githubApi(method, endpoint, bodyObj, callback) {
       setStatus("Loading...");
@@ -361,7 +427,9 @@
       state.currentPath = fullPath;
       state.currentFileSha = "";
       document.getElementById("editor-title").innerText = name;
-      document.getElementById("editor-area").value = "";
+      state.chunks = [""];
+      state.pageIndex = 0;
+      renderEditorPage();
       document.getElementById("commit-msg").value = "Create " + name;
       showView("view-editor");
     }
@@ -375,7 +443,9 @@
         document.getElementById("editor-title").innerText = file.name;
         document.getElementById("commit-msg").value = "Update " + file.name;
         try {
-          document.getElementById("editor-area").value = base64ToUtf8(file.content || "");
+          state.chunks = splitIntoChunks(base64ToUtf8(file.content || ""));
+          state.pageIndex = 0;
+          renderEditorPage();
         } catch (e) {
           setStatus("Cannot decode binary file.");
           return;
@@ -391,7 +461,8 @@
     }
 
     function saveFile() {
-      var content = document.getElementById("editor-area").value;
+      syncCurrentChunk();
+      var content = state.chunks.join("\n");
       var msg = document.getElementById("commit-msg").value.trim() || ("Update " + state.currentPath);
       var payload = {
         message: msg,
