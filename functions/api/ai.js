@@ -4,8 +4,10 @@ export async function onRequestPost(context) {
     var instruction = (body.instruction || "Continue or improve this text").slice(0, 500);
     var currentText = (body.text || "").slice(0, 2500);
 
-    if (!context.env.AI) {
-      return new Response(JSON.stringify({ error: "AI binding not enabled in Cloudflare." }), {
+    if (!context.env || !context.env.AI) {
+      return new Response(JSON.stringify({
+        error: "Missing AI binding: Go to Cloudflare Settings -> Bindings -> Add Workers AI named AI, then redeploy."
+      }), {
         status: 500,
         headers: { "Content-Type": "application/json" }
       });
@@ -13,7 +15,7 @@ export async function onRequestPost(context) {
 
     var prompt = "Instruction: " + instruction + "\n\nCurrent file text:\n" + currentText;
 
-    var aiRes = await context.env.AI.run("@cf/meta/llama-3.1-8b-instruct-fp8", {
+    var aiRes = await context.env.AI.run("@cf/meta/llama-3.1-8b-instruct", {
       messages: [
         {
           role: "system",
@@ -25,11 +27,20 @@ export async function onRequestPost(context) {
     });
 
     var reply = (aiRes && aiRes.response ? aiRes.response : "").trim();
+    if (!reply) {
+      return new Response(JSON.stringify({ error: "AI returned an empty response." }), {
+        status: 500,
+        headers: { "Content-Type": "application/json" }
+      });
+    }
+
     return new Response(JSON.stringify({ result: reply }), {
       headers: { "Content-Type": "application/json" }
     });
   } catch (e) {
-    return new Response(JSON.stringify({ error: "AI request failed." }), {
+    return new Response(JSON.stringify({
+      error: "AI Error: " + (e && e.message ? e.message : String(e))
+    }), {
       status: 500,
       headers: { "Content-Type": "application/json" }
     });
