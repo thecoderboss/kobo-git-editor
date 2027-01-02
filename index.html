@@ -120,28 +120,20 @@
       font-weight: bold;
       margin-right: 10px;
     }
-
-    textarea {
+    #editor-area {
       display: block;
       width: 100%;
       max-width: 100%;
-      min-height: 316px;
-      padding: 10px;
-      margin: 0;
-      border: none;
-      border-radius: 0;
+      min-height: 260px;
+      padding: 12px;
+      border: 2px solid #000000;
       font-family: monospace;
       font-size: 16px;
       line-height: 1.5;
       white-space: pre-wrap;
-      word-wrap: break-word;
-      overflow-wrap: break-word;
-      overflow-x: hidden;
-      overflow-y: scroll;
+      word-break: break-all;
       background-color: #ffffff !important;
       color: #000000 !important;
-      -webkit-appearance: none;
-      resize: none;
     }
     #status {
       padding: 10px;
@@ -230,7 +222,7 @@
       <button class="btn" onclick="prevPage()">&larr; Prev</button>
       <button class="btn" onclick="nextPage()">Next &rarr;</button>
     </div>
-    <textarea id="editor-area" rows="12" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
+    <div id="editor-area" contenteditable="true" autocorrect="off" autocapitalize="off" spellcheck="false"></div>
   </div>
   <script>
     var GITHUB_CLIENT_ID = "Ov23li4hnFMgFcwLUBIz";
@@ -278,7 +270,7 @@
       var current = "";
       for (var i = 0; i < lines.length; i++) {
         var line = lines[i];
-        if (current.length > 0 && (current.length + line.length + 1) > 1200) {
+        if (current.length > 0 && (current.length + line.length + 1) > 650) {
           chunks.push(current);
           current = line;
         } else {
@@ -290,15 +282,16 @@
     }
 
     function syncCurrentChunk() {
-      state.chunks[state.pageIndex] = document.getElementById("editor-area").value;
+      state.chunks[state.pageIndex] = document.getElementById("editor-area").innerText;
     }
 
     function renderEditorPage() {
-      document.getElementById("editor-area").value = state.chunks[state.pageIndex] || "";
+      document.getElementById("editor-area").innerText = state.chunks[state.pageIndex] || "";
       document.getElementById("page-indicator").innerText =
         "Page " + (state.pageIndex + 1) + " of " + state.chunks.length;
       window.scrollTo(0, 0);
     }
+
 
     function prevPage() {
       syncCurrentChunk();
@@ -535,7 +528,7 @@
         return;
       }
 
-      var currentText = document.getElementById("editor-area").value;
+      var currentText = document.getElementById("editor-area").innerText;
       setStatus("AI is thinking...");
 
       var xhr = new XMLHttpRequest();
@@ -552,9 +545,9 @@
           if (xhr.status >= 200 && xhr.status < 300 && data && data.result) {
             var area = document.getElementById("editor-area");
             if (mode === "replace") {
-              area.value = data.result;
+              area.innerText = data.result;
             } else {
-              area.value = currentText ? (currentText + "\n\n" + data.result) : data.result;
+              area.innerText = currentText ? (currentText + "\n\n" + data.result) : data.result;
             }
             syncCurrentChunk();
             toggleAiBox();
